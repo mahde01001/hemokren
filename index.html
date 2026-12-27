@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06143d">
+<meta name="description" content="HEMOKREN - خمن الجواب. لعبة أسئلة جماعية مع الأصدقاء. أنشئ غرفة خاصة وتنافسوا على لقب ملك الكلالي.">
+<title>خمن الجواب | HEMOKREN</title>
+<style>
+:root{--cyan:#00eaff;--blue:#087bff;--navy:#06143d;--white:#f4f8ff;--muted:#b9c8e8}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Tahoma,Arial,sans-serif;color:var(--white);background:radial-gradient(circle at top,#123d86 0,#071b4c 42%,#030b24 100%);display:flex;align-items:center;justify-content:center;padding:18px}
+main{width:min(760px,100%)}.panel{background:linear-gradient(145deg,rgba(16,45,105,.96),rgba(5,20,58,.97));border:1px solid #00eaff55;border-radius:24px;padding:26px;box-shadow:0 18px 55px #0008}
+h1{font-size:clamp(30px,7vw,48px);margin:4px 0;color:var(--cyan);text-align:center}h2{text-align:center;margin:8px 0 20px}p{color:var(--muted);line-height:1.8;text-align:center}
+.brand{text-align:center;margin-bottom:20px}.tag{color:var(--cyan);font-size:13px;letter-spacing:4px}
+input,button{font:inherit;border-radius:13px;padding:14px;width:100%;border:1px solid #315a9d}
+input{background:#06163c;color:white;margin:7px 0;outline:none}input:focus{border-color:var(--cyan)}
+button{background:linear-gradient(90deg,#087bff,#00bde8);color:white;font-weight:bold;border:0;margin:7px 0;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#18366e;border:1px solid #3a65a5}.hidden{display:none!important}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}.message{min-height:26px;color:#ffe08a;text-align:center;font-size:14px}
+.roomcode{font-size:32px;letter-spacing:5px;color:var(--cyan);text-align:center;font-weight:bold;margin:15px}
+.players{background:#06163c;border-radius:14px;padding:12px;margin:12px 0}.player{display:flex;justify-content:space-between;padding:9px;border-bottom:1px solid #ffffff18}.player:last-child{border:0}
+.progress{height:8px;background:#071333;border-radius:8px;overflow:hidden;margin:16px 0}.progress span{display:block;height:100%;background:var(--cyan);width:0}
+.question{font-size:23px;line-height:1.6;text-align:center;margin:20px 0}.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.answers button{min-height:58px;margin:0}.answers button.chosen{outline:3px solid var(--cyan);background:#164b86}
+.small{font-size:13px;color:var(--muted)}.winner{text-align:center;font-size:26px;color:#ffe27a;margin:22px 0}
+@media(max-width:520px){.panel{padding:18px}.row{flex-direction:column}.answers{grid-template-columns:1fr}.question{font-size:20px}}
+</style></head>
+<body><main>
+<div class="brand"><div class="tag">HEMOKREN</div><h1>خمن الجواب</h1><div class="tag">تحدَّ أصدقاءك واجمع النقاط</div></div>
+<section id="home" class="panel"><h2>ابدأ اللعب</h2>
+<input id="playerName" maxlength="18" placeholder="اكتب اسم اللاعب">
+<button id="createBtn">إنشاء غرفة خاصة</button><div style="text-align:center;color:var(--muted)">— أو انضم إلى غرفة —</div>
+<input id="roomInput" maxlength="6" placeholder="رمز الغرفة" style="text-transform:uppercase;text-align:center">
+<button id="joinBtn" class="secondary">انضمام إلى الغرفة</button><div id="homeMessage" class="message"></div>
+<p class="small">لا تحتاج إلى إنشاء حساب؛ تدخل باسم لاعب فقط.</p></section>
+<section id="lobby" class="panel hidden"><h2>غرفة الانتظار</h2><p>أرسل الرمز إلى أصدقائك ليدخلوا الغرفة.</p>
+<div id="roomCode" class="roomcode">------</div><div id="lobbyWelcome" class="message"></div>
+<div class="players"><div class="small">اللاعبون في الغرفة</div><div id="playerList"></div></div>
+<button id="startBtn">ابدأ المباراة (20 سؤالاً)</button><button id="copyBtn" class="secondary">نسخ رمز الغرفة</button>
+<button id="leaveBtn" class="secondary">العودة</button><div id="lobbyMessage" class="message"></div></section>
+<section id="quiz" class="panel hidden"><div class="row"><div class="small" id="roundLabel">السؤال 1 من 20</div><div class="small" id="scoreLabel" style="text-align:left">النقاط: 0</div></div>
+<div class="progress"><span id="progressBar"></span></div><div id="questionText" class="question"></div>
+<div id="answerButtons" class="answers"></div><div id="quizMessage" class="message"></div><div id="waitingPlayers" class="small" style="text-align:center"></div></section>
+<section id="result" class="panel hidden"><h2>نتائج المباراة</h2><div id="winnerText" class="winner">👑 ملك الكلالي</div>
+<div class="players" id="finalScores"></div><button id="againBtn">العودة إلى الغرفة</button></section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+ apiKey:"AIzaSyDOR4fm9djg9yLHk6mTrLc9sDXNQUhpWoI",
+ authDomain:"hemokren-23ee0.firebaseapp.com",
+ databaseURL:"https://hemokren-23ee0-default-rtdb.europe-west1.firebasedatabase.app",
+ projectId:"hemokren-23ee0",storageBucket:"hemokren-23ee0.firebasestorage.app",
+ messagingSenderId:"1011536719066",appId:"1:1011536719066:web:613880f7eeaa7230bc09e3"
+};
+const BANK=[["ما عاصمة العراق؟", "بغداد", "الدوحة", "دبلن", "مكسيكو سيتي"], ["ما عاصمة مصر؟", "القاهرة", "المنامة", "موسكو", "برازيليا"], ["ما عاصمة السعودية؟", "الرياض", "مسقط", "بكين", "بوينس آيرس"], ["ما عاصمة الأردن؟", "عمّان", "أبوظبي", "طوكيو", "سانتياغو"], ["ما عاصمة سوريا؟", "دمشق", "أنقرة", "سيول", "ليما"], ["ما عاصمة لبنان؟", "بيروت", "طهران", "نيودلهي", "بوغوتا"], ["ما عاصمة الكويت؟", "مدينة الكويت", "باريس", "إسلام آباد", "الرباط"], ["ما عاصمة قطر؟", "الدوحة", "برلين", "كابل", "الجزائر"], ["ما عاصمة البحرين؟", "المنامة", "روما", "كانبيرا", "تونس"], ["ما عاصمة عُمان؟", "مسقط", "مدريد", "ويلينغتون", "طرابلس"], ["ما عاصمة الإمارات؟", "أبوظبي", "لشبونة", "أوتاوا", "الخرطوم"], ["ما عاصمة تركيا؟", "أنقرة", "لندن", "واشنطن", "أبوجا"], ["ما عاصمة إيران؟", "طهران", "دبلن", "مكسيكو سيتي", "نيروبي"], ["ما عاصمة فرنسا؟", "باريس", "موسكو", "برازيليا", "أديس أبابا"], ["ما عاصمة ألمانيا؟", "برلين", "بكين", "بوينس آيرس", "بريتوريا"], ["ما عاصمة إيطاليا؟", "روما", "طوكيو", "سانتياغو", "أوسلو"], ["ما عاصمة إسبانيا؟", "مدريد", "سيول", "ليما", "ستوكهولم"], ["ما عاصمة البرتغال؟", "لشبونة", "نيودلهي", "بوغوتا", "هلسنكي"], ["ما عاصمة بريطانيا؟", "لندن", "إسلام آباد", "الرباط", "أثينا"], ["ما عاصمة أيرلندا؟", "دبلن", "كابل", "الجزائر", "بغداد"], ["ما عاصمة روسيا؟", "موسكو", "كانبيرا", "تونس", "القاهرة"], ["ما عاصمة الصين؟", "بكين", "ويلينغتون", "طرابلس", "الرياض"], ["ما عاصمة اليابان؟", "طوكيو", "أوتاوا", "الخرطوم", "عمّان"], ["ما عاصمة كوريا الجنوبية؟", "سيول", "واشنطن", "أبوجا", "دمشق"], ["ما عاصمة الهند؟", "نيودلهي", "مكسيكو سيتي", "نيروبي", "بيروت"], ["ما عاصمة باكستان؟", "إسلام آباد", "برازيليا", "أديس أبابا", "مدينة الكويت"], ["ما عاصمة أفغانستان؟", "كابل", "بوينس آيرس", "بريتوريا", "الدوحة"], ["ما عاصمة أستراليا؟", "كانبيرا", "سانتياغو", "أوسلو", "المنامة"], ["ما عاصمة نيوزيلندا؟", "ويلينغتون", "ليما", "ستوكهولم", "مسقط"], ["ما عاصمة كندا؟", "أوتاوا", "بوغوتا", "هلسنكي", "أبوظبي"], ["ما عاصمة الولايات المتحدة؟", "واشنطن", "الرباط", "أثينا", "أنقرة"], ["ما عاصمة المكسيك؟", "مكسيكو سيتي", "الجزائر", "بغداد", "طهران"], ["ما عاصمة البرازيل؟", "برازيليا", "تونس", "القاهرة", "باريس"], ["ما عاصمة الأرجنتين؟", "بوينس آيرس", "طرابلس", "الرياض", "برلين"], ["ما عاصمة تشيلي؟", "سانتياغو", "الخرطوم", "عمّان", "روما"], ["ما عاصمة بيرو؟", "ليما", "أبوجا", "دمشق", "مدريد"], ["ما عاصمة كولومبيا؟", "بوغوتا", "نيروبي", "بيروت", "لشبونة"], ["ما عاصمة المغرب؟", "الرباط", "أديس أبابا", "مدينة الكويت", "لندن"], ["ما عاصمة الجزائر؟", "الجزائر", "بريتوريا", "الدوحة", "دبلن"], ["ما عاصمة تونس؟", "تونس", "أوسلو", "المنامة", "موسكو"], ["ما عاصمة ليبيا؟", "طرابلس", "ستوكهولم", "مسقط", "بكين"], ["ما عاصمة السودان؟", "الخرطوم", "هلسنكي", "أبوظبي", "طوكيو"], ["ما عاصمة نيجيريا؟", "أبوجا", "أثينا", "أنقرة", "سيول"], ["ما عاصمة كينيا؟", "نيروبي", "بغداد", "طهران", "نيودلهي"], ["ما عاصمة إثيوبيا؟", "أديس أبابا", "القاهرة", "باريس", "إسلام آباد"], ["ما عاصمة جنوب أفريقيا؟", "بريتوريا", "الرياض", "برلين", "كابل"], ["ما عاصمة النرويج؟", "أوسلو", "عمّان", "روما", "كانبيرا"], ["ما عاصمة السويد؟", "ستوكهولم", "دمشق", "مدريد", "ويلينغتون"], ["ما عاصمة فنلندا؟", "هلسنكي", "بيروت", "لشبونة", "أوتاوا"], ["ما عاصمة اليونان؟", "أثينا", "مدينة الكويت", "لندن", "واشنطن"], ["كم ناتج 2 × 2؟", "4", "6", "7", "2"], ["كم ناتج 2 × 3؟", "6", "8", "9", "4"], ["كم ناتج 2 × 4؟", "8", "10", "12", "11"], ["كم ناتج 2 × 5؟", "10", "12", "15", "13"], ["كم ناتج 2 × 6؟", "12", "14", "18", "15"], ["كم ناتج 2 × 7؟", "14", "16", "21", "17"], ["كم ناتج 2 × 8؟", "16", "18", "24", "19"], ["كم ناتج 2 × 9؟", "18", "20", "27", "21"], ["كم ناتج 2 × 10؟", "20", "22", "30", "23"], ["كم ناتج 2 × 11؟", "22", "24", "33", "25"], ["كم ناتج 3 × 2؟", "6", "9", "8", "3"], ["كم ناتج 3 × 3؟", "9", "12", "6", "16"], ["كم ناتج 3 × 4؟", "12", "15", "16", "9"], ["كم ناتج 3 × 5؟", "15", "18", "20", "12"], ["كم ناتج 3 × 6؟", "18", "21", "24", "15"], ["كم ناتج 3 × 7؟", "21", "24", "28", "18"], ["كم ناتج 3 × 8؟", "24", "27", "32", "21"], ["كم ناتج 3 × 9؟", "27", "30", "36", "24"], ["كم ناتج 3 × 10؟", "30", "33", "40", "27"], ["كم ناتج 3 × 11؟", "33", "36", "44", "30"], ["كم ناتج 4 × 2؟", "8", "12", "10", "11"], ["كم ناتج 4 × 3؟", "12", "16", "15", "8"], ["كم ناتج 4 × 4؟", "16", "20", "19", "12"], ["كم ناتج 4 × 5؟", "20", "24", "25", "23"], ["كم ناتج 4 × 6؟", "24", "28", "30", "27"], ["كم ناتج 4 × 7؟", "28", "32", "35", "31"], ["كم ناتج 4 × 8؟", "32", "36", "40", "35"], ["كم ناتج 4 × 9؟", "36", "40", "45", "39"], ["كم ناتج 4 × 10؟", "40", "44", "50", "43"], ["كم ناتج 4 × 11؟", "44", "48", "55", "47"], ["كم ناتج 5 × 2؟", "10", "15", "12", "13"], ["كم ناتج 5 × 3؟", "15", "20", "18", "10"], ["كم ناتج 5 × 4؟", "20", "25", "24", "23"], ["كم ناتج 5 × 5؟", "25", "30", "28", "20"], ["كم ناتج 5 × 6؟", "30", "35", "36", "33"], ["كم ناتج 5 × 7؟", "35", "40", "42", "38"], ["كم ناتج 5 × 8؟", "40", "45", "48", "43"], ["كم ناتج 5 × 9؟", "45", "50", "54", "48"], ["كم ناتج 5 × 10؟", "50", "55", "60", "53"], ["كم ناتج 5 × 11؟", "55", "60", "66", "58"], ["كم ناتج 6 × 2؟", "12", "18", "14", "15"], ["كم ناتج 6 × 3؟", "18", "24", "21", "12"], ["كم ناتج 6 × 4؟", "24", "30", "28", "27"], ["كم ناتج 6 × 5؟", "30", "36", "35", "33"], ["كم ناتج 6 × 6؟", "36", "42", "39", "30"], ["كم ناتج 6 × 7؟", "42", "48", "49", "45"], ["كم ناتج 6 × 8؟", "48", "54", "56", "51"], ["كم ناتج 6 × 9؟", "54", "60", "63", "57"], ["كم ناتج 6 × 10؟", "60", "66", "70", "63"], ["كم ناتج 6 × 11؟", "66", "72", "77", "69"], ["ما الغاز الذي تمتصه النباتات في البناء الضوئي؟", "ثاني أكسيد الكربون", "الأكسجين", "الهيليوم", "الهيدروجين"], ["ما الغاز الذي يحتاجه الإنسان للتنفس؟", "الأكسجين", "النيتروجين", "الميثان", "الهيليوم"], ["ما الكوكب الأحمر؟", "المريخ", "الزهرة", "زحل", "عطارد"], ["ما أكبر كوكب في المجموعة الشمسية؟", "المشتري", "الأرض", "المريخ", "عطارد"], ["ما أقرب نجم إلى الأرض؟", "الشمس", "الشعرى", "النجم القطبي", "النسر الواقع"], ["ما العضو الذي يضخ الدم؟", "القلب", "الرئة", "الكبد", "المعدة"], ["ما العضو المسؤول أساساً عن التنفس؟", "الرئتان", "القلب", "الكليتان", "المعدة"], ["ما أكبر عضو في جسم الإنسان؟", "الجلد", "القلب", "الكبد", "الدماغ"], ["ما وحدة قياس القوة؟", "نيوتن", "جول", "واط", "أمبير"], ["ما وحدة قياس شدة التيار؟", "أمبير", "فولت", "أوم", "واط"], ["ما وحدة قياس الطاقة؟", "جول", "نيوتن", "هرتز", "متر"], ["ما وحدة قياس التردد؟", "هرتز", "واط", "فولت", "باسكال"], ["ما المعدن السائل في درجة حرارة الغرفة؟", "الزئبق", "الحديد", "النحاس", "الألمنيوم"], ["ما الرمز الكيميائي للأكسجين؟", "O", "Au", "Fe", "Ag"], ["ما الرمز الكيميائي للذهب؟", "Au", "Ag", "Fe", "O"], ["ما الرمز الكيميائي للحديد؟", "Fe", "Au", "O", "Na"], ["ما العملية التي تصنع بها النباتات غذاءها؟", "البناء الضوئي", "التبخر", "التكاثف", "الهضم"], ["ما تحول الماء من سائل إلى غاز؟", "التبخر", "التجمد", "التكاثف", "الانصهار"], ["ما تحول الغاز إلى سائل؟", "التكاثف", "التبخر", "التجمد", "التسامي"], ["ما تحول المادة من صلب إلى سائل؟", "الانصهار", "التجمد", "التكاثف", "الترسيب"], ["كم عدد الكواكب المعترف بها في المجموعة الشمسية؟", "8", "7", "9", "10"], ["ما أكبر محيط في العالم؟", "المحيط الهادئ", "الأطلسي", "الهندي", "المتجمد الشمالي"], ["ما أكبر قارة مساحة؟", "آسيا", "أفريقيا", "أوروبا", "أستراليا"], ["ما القارة المتجمدة؟", "أنتاركتيكا", "أوروبا", "آسيا", "أفريقيا"], ["ما الحيوان الثديي القادر على الطيران؟", "الخفاش", "النسر", "البطريق", "النعامة"], ["ما الحيوان المعروف بتغيير لونه؟", "الحرباء", "الذئب", "الحصان", "الدب"], ["ما أكبر حيوان معروف؟", "الحوت الأزرق", "الفيل الأفريقي", "الزرافة", "القرش الأبيض"], ["ما أسرع حيوان بري؟", "الفهد", "الأسد", "الحصان", "الغزال"], ["كم عدد أرجل العنكبوت؟", "8", "6", "10", "12"], ["كم عدد قلوب الأخطبوط؟", "3", "1", "2", "4"], ["ما اسم صغير الضفدع؟", "شرغوف", "مهر", "جرو", "فرخ"], ["أي حيوان يُعرف بسفينة الصحراء؟", "الجمل", "الحصان", "الغزال", "اللاما"], ["ما الجزء الذي يمتص الماء في النبات؟", "الجذر", "الزهرة", "الثمرة", "الورقة"], ["ما المادة الوراثية الأساسية؟", "DNA", "ATP", "كلوروفيل", "نشا"], ["ما أكبر عظمة في جسم الإنسان؟", "عظم الفخذ", "الجمجمة", "الزند", "الترقوة"], ["ما عدد عظام الإنسان البالغ تقريباً؟", "206", "106", "306", "406"], ["ما الحاسة المرتبطة بالأذن؟", "السمع", "البصر", "الشم", "التذوق"], ["ما الحاسة التي نستخدمها لتمييز الروائح؟", "الشم", "اللمس", "السمع", "البصر"], ["ما العضو الذي ينقي الدم ويساعد على تكوين البول؟", "الكليتان", "الرئتان", "المعدة", "القلب"], ["ما الغاز الأكثر وجوداً في الهواء؟", "النيتروجين", "الأكسجين", "ثاني أكسيد الكربون", "الهيدروجين"], ["ما مصدر الطاقة الأساسي للأرض؟", "الشمس", "القمر", "المريخ", "الرياح فقط"], ["ما اسم العلم الذي يدرس الصخور؟", "الجيولوجيا", "الأحياء", "الفلك", "الأرصاد"], ["ما العلم الذي يدرس الطقس؟", "الأرصاد الجوية", "علم الوراثة", "علم الفلك", "علم النبات"], ["ما الجهاز الذي يقيس درجة الحرارة؟", "الترمومتر", "البارومتر", "الأميتر", "الميزان"], ["ما الجهاز الذي يقيس الضغط الجوي؟", "البارومتر", "الترمومتر", "المسطرة", "الفولتميتر"], ["أي مادة موصل جيد للكهرباء؟", "النحاس", "المطاط", "الخشب", "الزجاج"], ["أي مادة عازل كهربائي؟", "المطاط", "النحاس", "الحديد", "الألمنيوم"], ["ما اسم مركز الذرة؟", "النواة", "الإلكترون", "الغلاف", "الجزيء"], ["أي كوكب يشتهر بحلقاته؟", "زحل", "الأرض", "عطارد", "المريخ"], ["ما القمر الطبيعي للأرض؟", "القمر", "تيتان", "فوبوس", "غانيميد"], ["كم دقيقة في الساعة؟", "60", "30", "45", "90"], ["كم ثانية في الدقيقة؟", "60", "30", "50", "100"], ["كم يوماً في السنة الكبيسة؟", "366", "365", "364", "367"], ["كم شهراً في السنة؟", "12", "10", "11", "13"], ["كم عدد حروف اللغة الإنجليزية؟", "26", "24", "25", "28"], ["كم عدد حروف الأبجدية العربية؟", "28", "26", "27", "29"], ["كم ضلعاً للمثلث؟", "3", "2", "4", "5"], ["كم ضلعاً للمربع؟", "4", "3", "5", "6"], ["كم ضلعاً للشكل السداسي؟", "6", "5", "7", "8"], ["كم مربعاً في رقعة الشطرنج؟", "64", "48", "56", "72"], ["كم لاعباً في فريق كرة القدم داخل الملعب؟", "11", "9", "10", "12"], ["كم لاعباً في فريق كرة السلة داخل الملعب؟", "5", "4", "6", "7"], ["أي رياضة تستخدم مضرباً وكرة؟", "التنس", "السباحة", "المصارعة", "الجري"], ["ما الرياضة التي تستخدم السلة؟", "كرة السلة", "كرة اليد", "كرة القدم", "الكرة الطائرة"], ["ما لون مزج الأزرق والأصفر؟", "الأخضر", "البنفسجي", "البرتقالي", "الأحمر"], ["ما الآلة الموسيقية ذات المفاتيح السوداء والبيضاء؟", "البيانو", "الكمان", "العود", "الناي"], ["أي دولة تشتهر ببرج إيفل؟", "فرنسا", "إيطاليا", "ألمانيا", "إسبانيا"], ["في أي مدينة يقع الكولوسيوم؟", "روما", "باريس", "لندن", "أثينا"], ["أين تقع أهرامات الجيزة؟", "مصر", "العراق", "المغرب", "اليونان"], ["أي دولة تشتهر بساعة بيغ بن؟", "بريطانيا", "فرنسا", "السويد", "اليونان"], ["ما لغة البرازيل الرسمية؟", "البرتغالية", "الإسبانية", "الفرنسية", "الإنجليزية"], ["ما العملة الرسمية في اليابان؟", "الين", "الوون", "اليوان", "الروبية"], ["ما العملة المستخدمة في الولايات المتحدة؟", "الدولار", "اليورو", "الين", "الجنيه"], ["ما اسم المجرة التي تضم الأرض؟", "درب التبانة", "أندروميدا", "مجرة المثلث", "مجرة الدوامة"], ["ما اسم الجهاز الذي يعالج البيانات في الحاسوب؟", "المعالج", "الشاشة", "الطابعة", "السماعة"], ["أي قطعة تخزن الملفات في الحاسوب؟", "SSD", "RAM", "CPU", "GPU"], ["ما وظيفة RAM في الحاسوب؟", "ذاكرة مؤقتة", "تخزين دائم", "عرض الصورة", "تزويد الطاقة"], ["ما الجهاز الذي يوجه البيانات بين الشبكات؟", "الراوتر", "الطابعة", "الشاشة", "الماسح"], ["ما الاختصار الشائع للشبكة العالمية؟", "WWW", "CPU", "USB", "RAM"], ["أي شركة تطور نظام أندرويد؟", "Google", "Microsoft", "Nintendo", "Sony"], ["ما اسم المتصفح الشائع من Google؟", "Chrome", "Firefox", "Edge", "Safari"], ["ما أكبر دولة في العالم مساحة؟", "روسيا", "كندا", "الصين", "البرازيل"], ["ما أطول نهر في العراق؟", "دجلة", "الزاب", "ديالى", "الوند"], ["أي بحر يقع بين شبه الجزيرة العربية وأفريقيا؟", "البحر الأحمر", "بحر قزوين", "البحر الأسود", "بحر البلطيق"], ["ما الخط الوهمي الذي يقسم الأرض إلى شمال وجنوب؟", "خط الاستواء", "خط غرينتش", "مدار السرطان", "مدار الجدي"], ["ما عاصمة إقليم كردستان العراق؟", "أربيل", "السليمانية", "دهوك", "كركوك"], ["ما المدينة العراقية المعروفة بمرقد الإمام الحسين؟", "كربلاء", "الموصل", "البصرة", "الناصرية"], ["ما المدينة العراقية المعروفة بمرقد الإمام علي؟", "النجف", "أربيل", "الرمادي", "تكريت"], ["أي دولة تقع فيها مدينة إسطنبول؟", "تركيا", "اليونان", "بلغاريا", "إيران"], ["ما اسم القناة التي تربط البحر المتوسط بالبحر الأحمر؟", "قناة السويس", "قناة بنما", "قناة كيل", "قناة كورنث"], ["ما اسم المضيق بين المغرب وإسبانيا؟", "مضيق جبل طارق", "مضيق هرمز", "باب المندب", "البوسفور"], ["ما اسم أكبر صحراء حارة في العالم؟", "الصحراء الكبرى", "غوبي", "أتاكاما", "الربع الخالي"], ["ما الحيوان الذي يُلقب بملك الغابة؟", "الأسد", "النمر", "الفيل", "الفهد"], ["أي طائر لا يستطيع الطيران ويعيش في القطب الجنوبي؟", "البطريق", "النسر", "الصقر", "الحمامة"], ["أي حيوان يمتلك خطوطاً سوداء وبيضاء؟", "الحمار الوحشي", "الفهد", "الزرافة", "الجاموس"], ["ما اسم صغير الحصان؟", "مهر", "جرو", "شرغوف", "فرخ"], ["ما اسم صغير الكلب؟", "جرو", "مهر", "عجل", "شرغوف"], ["ما عدد ألوان قوس قزح التقليدية؟", "7", "5", "6", "8"], ["كم يساوي نصف 250؟", "125", "100", "115", "150"], ["كم يساوي 15% من 200؟", "30", "20", "25", "35"]];
+const $=id=>document.getElementById(id);
+const sections=['home','lobby','quiz','result'];
+function show(id){sections.forEach(s=>$(s).classList.toggle('hidden',s!==id));}
+let auth,db,uid='',room='',name='',isHost=false,roomRef=null,roomListener=null,localRoom=null;
+function say(id,msg){$(id).textContent=msg;}
+function shuffle(a){let b=[...a];for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+async function ready(){
+ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+ auth=firebase.auth();db=firebase.database();
+ if(!auth.currentUser)await auth.signInAnonymously();
+ uid=auth.currentUser.uid;
+}
+function detach(){if(roomRef&&roomListener)roomRef.off('value',roomListener);roomListener=null;roomRef=null;}
+function makeCode(){return Math.random().toString(36).slice(2,8).toUpperCase();}
+function watchRoom(){
+ detach();roomRef=db.ref('rooms/'+room);
+ roomListener=snap=>{if(!snap.exists()){say('homeMessage','الغرفة لم تعد موجودة.');show('home');detach();return;}renderRoom(snap.val());};
+ roomRef.on('value',roomListener,err=>say('lobbyMessage','تعذر الاتصال: '+err.message));
+}
+function renderRoom(data){
+ const meta=data.meta||{},players=data.players||{};
+ $('roomCode').textContent=room;
+ $('playerList').innerHTML='';
+ Object.entries(players).forEach(([id,p])=>{
+  const div=document.createElement('div');div.className='player';
+  const nm=document.createElement('span');nm.textContent=p.name||'لاعب';
+  const sc=document.createElement('b');sc.textContent=(p.score||0)+' نقطة';
+  div.append(nm,sc);$('playerList').append(div);
+ });
+ $('startBtn').classList.toggle('hidden',!isHost||meta.state==='playing');
+ if(meta.state==='playing'){renderQuestion(meta,players);}
+ else if(meta.state==='finished'){renderResults(players);}
+ else {show('lobby');say('lobbyWelcome',`مرحباً ${name} — ${Object.keys(players).length} لاعب في الغرفة`);}
+}
+async function createRoom(){
+ try{
+  name=$('playerName').value.trim();if(!name){say('homeMessage','اكتب اسم اللاعب أولاً.');return;}
+  say('homeMessage','جارٍ إنشاء الغرفة...');
+  await ready();room=makeCode();isHost=true;roomRef=db.ref('rooms/'+room);
+  await roomRef.child('meta').set({hostUid:uid,state:'waiting',questionIndex:0,round:1,createdAt:Date.now()});
+  await roomRef.child('players/'+uid).set({name,score:0,answerIndex:-1,answeredQuestion:-1});
+  watchRoom();show('lobby');say('lobbyWelcome','تم إنشاء الغرفة. شارك الرمز مع أصدقائك.');
+ }catch(e){say('homeMessage','حدث خطأ: '+e.message);}
+}
+async function joinRoom(){
+ try{
+  name=$('playerName').value.trim();room=$('roomInput').value.trim().toUpperCase();
+  if(!name||!room){say('homeMessage','اكتب اسمك ورمز الغرفة.');return;}
+  say('homeMessage','جارٍ الانضمام...');
+  await ready();isHost=false;roomRef=db.ref('rooms/'+room);
+  const snap=await roomRef.once('value');
+  if(!snap.exists()||!snap.child('meta').exists()){say('homeMessage','رمز الغرفة غير صحيح.');return;}
+  const meta=snap.child('meta').val();
+  if(meta.state!=='waiting'){say('homeMessage','المباراة بدأت بالفعل؛ لا يمكن الانضمام الآن.');return;}
+  await roomRef.child('players/'+uid).set({name,score:0,answerIndex:-1,answeredQuestion:-1});
+  watchRoom();show('lobby');
+ }catch(e){say('homeMessage','تعذر الانضمام: '+e.message);}
+}
+async function startGame(){
+ try{
+  if(!isHost)return;
+  const chosen=shuffle(BANK).slice(0,20).map(q=>({text:q[0],choices:shuffle([{v:q[1],ok:true},{v:q[2],ok:false},{v:q[3],ok:false},{v:q[4],ok:false}])}));
+  const snap=await roomRef.child('players').once('value');
+  const updates={state:'playing',questions:chosen,questionIndex:0,round:1,startedAt:Date.now()};
+  await roomRef.child('meta').update(updates);
+  const ps=snap.val()||{};
+  await Promise.all(Object.keys(ps).map(id=>roomRef.child('players/'+id).update({score:0,answerIndex:-1,answeredQuestion:-1})));
+ }catch(e){say('lobbyMessage','تعذر بدء المباراة: '+e.message);}
+}
+let lastRendered=-1;
+function renderQuestion(meta,players){
+ show('quiz');
+ const idx=meta.questionIndex||0,q=meta.questions&&meta.questions[idx];
+ if(!q)return;
+ const me=players[uid]||{};
+ $('roundLabel').textContent=`السؤال ${idx+1} من ${meta.questions.length}`;
+ $('scoreLabel').textContent=`النقاط: ${me.score||0}`;
+ $('progressBar').style.width=((idx+1)/meta.questions.length*100)+'%';
+ $('questionText').textContent=q.text;
+ const answered=me.answeredQuestion===idx;
+ if(lastRendered!==idx){
+  lastRendered=idx;$('answerButtons').innerHTML='';
+  q.choices.forEach((choice,i)=>{
+   const b=document.createElement('button');b.className='secondary';b.textContent=choice.v;
+   b.disabled=answered;b.onclick=()=>answer(i,choice.ok,idx);$('answerButtons').append(b);
+  });
+  say('quizMessage',answered?'تم تسجيل إجابتك.':'اختر إجابة واحدة.');
+ } else if(answered){[...$('answerButtons').children].forEach(b=>b.disabled=true);}
+ const count=Object.values(players).filter(p=>p.answeredQuestion===idx).length;
+ $('waitingPlayers').textContent=`أجاب ${count} من ${Object.keys(players).length} لاعبين.`;
+ if(isHost&&count===Object.keys(players).length&&Object.keys(players).length>0){
+  setTimeout(()=>advance(idx),900);
+ }
+}
+async function answer(choiceIndex,correct,idx){
+ try{
+  const snap=await roomRef.child('players/'+uid).once('value'),p=snap.val()||{};
+  if(p.answeredQuestion===idx)return;
+  await roomRef.child('players/'+uid).update({answerIndex:choiceIndex,answeredQuestion:idx,score:(p.score||0)+(correct?1:0)});
+  say('quizMessage',correct?'إجابة صحيحة! +1 نقطة':'إجابة غير صحيحة.');
+  [...$('answerButtons').children].forEach(b=>b.disabled=true);
+ }catch(e){say('quizMessage','لم تُسجل الإجابة: '+e.message);}
+}
+let advancing=false;
+async function advance(idx){
+ if(!isHost||advancing)return;advancing=true;
+ try{
+  const snap=await roomRef.once('value'),data=snap.val(),meta=data.meta||{},players=data.players||{};
+  if(meta.state!=='playing'||meta.questionIndex!==idx){advancing=false;return;}
+  const total=Object.keys(players).length,done=Object.values(players).filter(p=>p.answeredQuestion===idx).length;
+  if(done<total){advancing=false;return;}
+  const next=idx+1;
+  if(next>=meta.questions.length)await roomRef.child('meta').update({state:'finished'});
+  else await roomRef.child('meta').update({questionIndex:next});
+ }catch(e){say('quizMessage','تعذر الانتقال للسؤال التالي: '+e.message);}
+ advancing=false;
+}
+function renderResults(players){
+ show('result');const sorted=Object.entries(players).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+ $('finalScores').innerHTML='';
+ sorted.forEach(([id,p])=>{const d=document.createElement('div');d.className='player';const n=document.createElement('span');n.textContent=p.name||'لاعب';const s=document.createElement('b');s.textContent=(p.score||0)+' نقطة';d.append(n,s);$('finalScores').append(d);});
+ if(sorted.length){const high=sorted[0][1].score||0;const winners=sorted.filter(x=>(x[1].score||0)===high).map(x=>x[1].name);$('winnerText').textContent='👑 ملك الكلالي: '+winners.join(' و ');}
+}
+async function backToLobby(){
+ try{
+  if(roomRef&&uid)await roomRef.child('players/'+uid).remove();
+  detach();room='';isHost=false;lastRendered=-1;show('home');
+ }catch(e){say('homeMessage','تعذر الخروج: '+e.message);}
+}
+$('createBtn').onclick=createRoom;$('joinBtn').onclick=joinRoom;$('startBtn').onclick=startGame;
+$('copyBtn').onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(room).then(()=>say('lobbyMessage','تم نسخ الرمز.')).catch(()=>say('lobbyMessage','انسخ الرمز يدوياً: '+room));else say('lobbyMessage','رمز الغرفة: '+room);};
+$('leaveBtn').onclick=backToLobby;$('againBtn').onclick=()=>{lastRendered=-1;show('lobby');};
+window.addEventListener('beforeunload',detach);
+</script></body></html>
